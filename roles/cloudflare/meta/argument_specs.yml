@@ -43,11 +43,13 @@ argument_specs:
           Tunnel connector token. Normally set by create_tunnel in the same play.
       cloudflare_container_image:
         type: str
-        required: true
+        required: false
+        default: "docker.io/cloudflare/cloudflared:latest"
         description: Container image reference for cloudflared
       cloudflare_container_name:
         type: str
-        required: true
+        required: false
+        default: cloudflared
         description: Podman container / Quadlet unit name
       cloudflare_podman_secret_name:
         type: str
@@ -160,11 +162,13 @@ argument_specs:
     options:
       cloudflare_container_image:
         type: str
-        required: true
+        required: false
+        default: "docker.io/cloudflare/cloudflared:latest"
         description: Container image reference to remove when cloudflare_uninstall_remove_image is true
       cloudflare_container_name:
         type: str
-        required: true
+        required: false
+        default: cloudflared
         description: Podman container / Quadlet unit name (used for detection and cleanup)
       cloudflare_podman_secret_name:
         type: str
@@ -223,7 +227,6 @@ argument_specs:
         type: list
         elements: dict
         required: false
-        default: []
         description: >-
           Public hostname definitions whose CNAME records should be removed.
           Each entry requires hostname.

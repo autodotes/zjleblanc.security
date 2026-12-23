@@ -1,0 +1,21 @@
+---
+galaxy_info:
+  role_name: spire
+  author: Zachary LeBlanc
+  description: >-
+    Install and configure the SPIRE agent on Linux hosts (with SELinux support
+    for containerized workloads such as AAP execution environments), register
+    workload entries, and retrieve SPIFFE SVIDs from the Workload API during playbook runs
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.14"
+  platforms:
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+  galaxy_tags:
+    - spire
+    - spiffe
+    - zerotrust
+    - security
+dependencies: []

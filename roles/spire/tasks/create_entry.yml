@@ -1,0 +1,29 @@
+---
+# Create or update SPIRE registration entries. Runs wherever the backend is reachable
+# (typically localhost with cluster credentials for k8s), not on agent hosts.
+# The argument spec enforces presence and per-item keys; non-empty values and
+# spiffe:// formatting are asserted here.
+- name: Assert entries are provided
+  ansible.builtin.assert:
+    fail_msg: spire_entries must contain at least one entry.
+    that:
+      - spire_entries | length > 0
+
+- name: Assert entries are well formed
+  loop: "{{ spire_entries }}"
+  loop_control:
+    label: "{{ item.name | default('<unnamed>') }}"
+  ansible.builtin.assert:
+    quiet: true
+    fail_msg: >-
+      Each spire_entries item needs name, spiffe_id and parent_id (both spiffe:// URIs)
+      and a non-empty selectors list of <type>:<value> strings.
+    that:
+      - item.name | default('') | length > 0
+      - item.spiffe_id | default('') is match('^spiffe://')
+      - item.parent_id | default('') is match('^spiffe://')
+      - item.selectors | default([]) | length > 0
+      - item.selectors | select('match', '^[a-z0-9_]+:.+') | list | length == item.selectors | length
+
+- name: Create entries with backend {{ spire_entry_backend }}
+  ansible.builtin.include_tasks: create_entry_{{ spire_entry_backend }}.yml

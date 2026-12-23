@@ -1,0 +1,8 @@
+---
+# Used by configure_selinux and uninstall_agent
+# Allows containers (e.g. AAP execution environments) to reach the host agent socket.
+spire_selinux_module_name: spire-ee-connect
+spire_selinux_module_dir: /usr/share/spire/selinux
+spire_selinux_socket_fcontext_type: container_file_t
+spire_selinux_client_type: container_t
+spire_selinux_agent_type: unconfined_service_t

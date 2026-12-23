@@ -1,6 +1,6 @@
 # Ansible Collection - zjleblanc.security
 
-Zero-trust infrastructure automation for Ansible. Reusable roles and patterns for deploying and managing control-plane building blocks such as secrets management, with a layout that can grow as more components are added.
+Security automation for Ansible, with a focus on zero-trust principles. Reusable roles and patterns for deploying and managing control-plane building blocks such as secrets management, with a layout that can grow as more components are added.
 
 [Galaxy](https://galaxy.ansible.com/ui/repo/published/zjleblanc/security/) | [Changelog](CHANGELOG.md)
 
@@ -25,6 +25,7 @@ ansible-galaxy collection install zjleblanc.security
 | --- | --- | --- |
 | [`vault`](roles/vault/) | Install and initialize HashiCorp Vault (RPM, Podman Quadlet, or Kubernetes/OpenShift) via discrete task entry points | [README](roles/vault/README.md) |
 | [`cloudflare`](roles/cloudflare/) | Create Cloudflare Tunnels, deploy cloudflared via Podman Quadlet, configure hostnames and Access policies | [README](roles/cloudflare/README.md) |
+| [`spire`](roles/spire/) | Install the SPIRE agent on Linux hosts (with SELinux support for AAP execution environments) and fetch JWT/X.509 SVIDs in playbooks | [README](roles/spire/README.md) |
 
 ### Playbooks
 

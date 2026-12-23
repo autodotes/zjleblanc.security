@@ -1,0 +1,52 @@
+---
+# Role argument specs cannot express "required when spire_svid_type == jwt" or non-empty
+# values, so these are asserted here.
+- name: Assert JWT inputs
+  ansible.builtin.assert:
+    fail_msg: >-
+      Set spire_svid_jwt_audience to the token audience (e.g. urn:vault). If set,
+      spire_svid_jwt_spiffe_id must be a spiffe:// URI.
+    that:
+      - spire_svid_jwt_audience is defined
+      - spire_svid_jwt_audience is string
+      - spire_svid_jwt_audience | length > 0
+      - spire_svid_jwt_spiffe_id is not defined or spire_svid_jwt_spiffe_id is match('^spiffe://.+')
+
+- name: Fetch JWT SVID from SPIRE agent
+  vars:
+    _spiffe_id_args: "{{ ['-spiffeID', spire_svid_jwt_spiffe_id] if (spire_svid_jwt_spiffe_id is defined) else [] }}"
+  register: _spire_jwt_raw
+  changed_when: false
+  failed_when: false
+  no_log: "{{ spire_no_log }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ [spire_svid_cli, 'api', 'fetch', 'jwt',
+          '-socketPath', spire_agent_socket_path,
+          '-timeout', spire_svid_timeout,
+          '-audience', spire_svid_jwt_audience,
+          '-output', 'json'] + _spiffe_id_args }}
+
+- name: Fail with SPIRE agent error
+  when: _spire_jwt_raw.rc != 0
+  ansible.builtin.fail:
+    msg:
+      - "spire-agent api fetch jwt failed (rc={{ _spire_jwt_raw.rc }}): {{ _spire_jwt_raw.stderr | default('', true) or _spire_jwt_raw.msg | default('') }}"
+      - "connect: permission denied -> on SELinux hosts run the configure_selinux entry point on the agent host"
+      - "no identity issued -> no registration entry matches this workload's selectors (check caller uid in agent logs)"
+
+- name: Set JWT SVID facts
+  vars:
+    _svid: "{{ (_spire_jwt_raw.stdout | from_json)[0].svids[0] }}"
+  no_log: "{{ spire_no_log }}"
+  ansible.builtin.set_fact:
+    cacheable: false
+    spire_svid_spiffe_id: "{{ _svid.spiffe_id }}"
+    spire_jwt_svid: "{{ _svid.svid }}"
+
+- name: Report JWT SVID
+  ansible.builtin.debug:
+    msg:
+      - "SPIFFE ID: {{ spire_svid_spiffe_id }}"
+      - "Audience: {{ spire_svid_jwt_audience }}"
+      - "Token length: {{ spire_jwt_svid | length }} chars"

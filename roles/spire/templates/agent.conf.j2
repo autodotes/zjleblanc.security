@@ -1,0 +1,55 @@
+# {{ ansible_managed }}
+agent {
+    data_dir = "{{ spire_agent_data_dir }}"
+    log_level = "{{ spire_agent_log_level }}"
+    server_address = "{{ spire_agent_server_address }}"
+    server_port = "{{ spire_agent_server_port }}"
+    socket_path = "{{ spire_agent_socket_path }}"
+    trust_domain = "{{ spire_agent_trust_domain }}"
+{% if spire_agent_insecure_bootstrap | bool %}
+    insecure_bootstrap = true
+{% elif spire_agent_trust_bundle_url | length > 0 %}
+    trust_bundle_url = "{{ spire_agent_trust_bundle_url }}"
+{% else %}
+    trust_bundle_path = "{{ spire_agent_trust_bundle_path }}"
+{% endif %}
+{% if spire_agent_join_token | length > 0 %}
+    join_token = "{{ spire_agent_join_token }}"
+{% endif %}
+}
+
+plugins {
+    NodeAttestor "join_token" {
+        plugin_data {}
+    }
+
+    KeyManager "disk" {
+        plugin_data {
+            directory = "{{ spire_agent_data_dir }}"
+        }
+    }
+{% if spire_agent_unix_attestor_enabled | bool %}
+
+    WorkloadAttestor "unix" {
+        plugin_data {
+{% if spire_agent_unix_discover_workload_path | bool %}
+            discover_workload_path = true
+{% endif %}
+        }
+    }
+{% endif %}
+{% if spire_agent_docker_attestor_enabled | bool %}
+
+    WorkloadAttestor "docker" {
+        plugin_data {
+{% if spire_agent_docker_use_rootless_podman | bool %}
+            use_rootless_podman = true
+{% endif %}
+        }
+    }
+{% endif %}
+{% if spire_agent_plugins_extra | length > 0 %}
+
+{{ spire_agent_plugins_extra | indent(4, first=true) }}
+{% endif %}
+}

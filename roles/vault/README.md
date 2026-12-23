@@ -263,8 +263,8 @@ Copy TLS certs and configure firewall for Vault.
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `vault_port` | `str` | yes | `"8200"` | TCP port Vault listens on (also opened in firewalld) |
-| `vault_tls_enabled` | `bool` | yes | `true` | Whether TLS is enabled for Vault |
+| `vault_port` | `str` | no | `"8200"` | TCP port Vault listens on (also opened in firewalld) |
+| `vault_tls_enabled` | `bool` | no | `true` | Whether TLS is enabled for Vault |
 | `vault_tls_cert_dest` | `path` | no | see shared defaults | Destination path for the TLS certificate on the host |
 | `vault_tls_key_dest` | `path` | no | see shared defaults | Destination path for the TLS private key on the host |
 | `vault_tls_cert_src` | `path` | no | — | Controller-side path to the TLS certificate to copy |
@@ -289,9 +289,9 @@ Install Vault via the HashiCorp RPM repository.
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `vault_fqdn` | `str` | no | — | Fully qualified domain name for Vault |
-| `vault_port` | `str` | yes | `"8200"` | TCP port Vault listens on |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host path for Vault file storage |
-| `vault_tls_enabled` | `bool` | yes | `true` | Whether TLS is enabled for Vault |
+| `vault_port` | `str` | no | `"8200"` | TCP port Vault listens on |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host path for Vault file storage |
+| `vault_tls_enabled` | `bool` | no | `true` | Whether TLS is enabled for Vault |
 | `vault_tls_cert_dest` | `path` | no | see shared defaults | Destination path for the TLS certificate on the host |
 | `vault_tls_key_dest` | `path` | no | see shared defaults | Destination path for the TLS private key on the host |
 
@@ -312,18 +312,18 @@ Install Vault via Podman Quadlet.
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `vault_port` | `str` | yes | `"8200"` | TCP port Vault listens on |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host path for Vault file storage |
-| `vault_config_path` | `path` | yes | `/opt/vault/config` | Host path for Vault configuration |
-| `vault_tls_enabled` | `bool` | yes | `true` | Whether TLS is enabled for Vault |
+| `vault_port` | `str` | no | `"8200"` | TCP port Vault listens on |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host path for Vault file storage |
+| `vault_config_path` | `path` | no | `/opt/vault/config` | Host path for Vault configuration |
+| `vault_tls_enabled` | `bool` | no | `true` | Whether TLS is enabled for Vault |
 | `vault_tls_cert_dest` | `path` | no | see shared defaults | Destination path for the TLS certificate on the host |
 | `vault_tls_key_dest` | `path` | no | see shared defaults | Destination path for the TLS private key on the host |
-| `vault_container_image` | `str` | yes | see defaults | Container image reference for Vault |
-| `vault_container_name` | `str` | yes | `vault` | Podman container / Quadlet unit name |
-| `vault_container_uid` | `str` | yes | `"100"` | UID owning Vault data inside the container |
-| `vault_container_gid` | `str` | yes | `"100"` | GID owning Vault data inside the container |
-| `vault_container_storage_path` | `path` | yes | `/vault/data` | In-container path for Vault file storage |
-| `vault_container_config_path` | `path` | yes | `/vault/config` | In-container path for Vault configuration |
+| `vault_container_image` | `str` | no | see defaults | Container image reference for Vault |
+| `vault_container_name` | `str` | no | `vault` | Podman container / Quadlet unit name |
+| `vault_container_uid` | `str` | no | `"100"` | UID owning Vault data inside the container |
+| `vault_container_gid` | `str` | no | `"100"` | GID owning Vault data inside the container |
+| `vault_container_storage_path` | `path` | no | `/vault/data` | In-container path for Vault file storage |
+| `vault_container_config_path` | `path` | no | `/vault/config` | In-container path for Vault configuration |
 | `vault_container_tls_dir` | `path` | no | `/vault/tls` | In-container directory for TLS material |
 | `vault_no_log` | `bool` | no | `true` | Suppress sensitive task output |
 | `vault_registry` | `str` | no | — | Container registry hostname for authenticated pulls |
@@ -379,8 +379,8 @@ On OpenShift, the role discovers the cluster ingress domain (`config.openshift.i
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `vault_port` | `str` | yes | `"8200"` | TCP port Vault listens on inside the pod |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host path where `init_data.json` is written |
+| `vault_port` | `str` | no | `"8200"` | TCP port Vault listens on inside the pod |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host path where `init_data.json` is written |
 | `vault_no_log` | `bool` | no | `true` | Suppress sensitive task output |
 | `vault_k8s_namespace` | `str` | no | `vault` | Kubernetes namespace for the Vault release |
 | `vault_k8s_release_name` | `str` | no | `vault` | Helm release name |
@@ -457,7 +457,7 @@ Initialize, unseal, and report Vault status. Idempotent: skips init when already
 | --- | --- | --- | --- | --- |
 | `vault_cli` | `str` | yes | set by install | Vault CLI invocation (binary, `podman exec`, or `kubectl`/`oc` exec wrapper) |
 | `vault_cli_addr` | `str` | yes | set by install | `VAULT_ADDR` value for CLI operations |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host path where `init_data.json` is written |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host path where `init_data.json` is written |
 | `vault_no_log` | `bool` | no | `true` | Suppress sensitive task output |
 
 Writes initialization output to `{{ vault_storage_path }}/init_data.json` and sets `vault_token` from `root_token` when unset. Prefer running after `install_rpm` or `install_podman`, or after `install_k8s` when `vault_k8s_dev_mode` is false. Skip when using Helm chart dev mode (already initialized).
@@ -477,7 +477,7 @@ Enable JWT auth for AAP OIDC workload identity. Policies are defined in `vault_j
 | --- | --- | --- | --- | --- |
 | `vault_cli` / `vault_cli_addr` | `str` | yes | set by install | Vault CLI invocation and address |
 | `vault_token` | `str` | no | from init | Root/admin token; optional if `init_data.json` exists |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host path for token lookup |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host path for token lookup |
 | `vault_jwt_oidc_discovery_url` | `str` | yes | — | AAP OIDC discovery URL (AAP base URL with `/o` suffix) |
 | `vault_jwt_oidc_discovery_ca_pem` | `path` | no | — | Controller-side CA PEM for AAP TLS discovery |
 | `vault_jwt_bound_audiences` | `list` | no | `[vault_addr]` | Audiences accepted by JWT roles |
@@ -580,13 +580,13 @@ Remove Vault services, packages/images, Helm release/Route/namespace, TLS materi
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `vault_deployment_type` | `str` | yes | — | Deployment type to uninstall: `rpm`, `podman`, or `k8s` (must match how Vault was installed) |
-| `vault_port` | `str` | yes | `"8200"` | TCP port to close in firewalld |
-| `vault_tls_enabled` | `bool` | yes | `true` | Whether TLS material should be removed |
+| `vault_port` | `str` | no | `"8200"` | TCP port to close in firewalld |
+| `vault_tls_enabled` | `bool` | no | `true` | Whether TLS material should be removed |
 | `vault_tls_cert_dest` / `vault_tls_key_dest` | `path` | no | see shared defaults | TLS paths to remove |
-| `vault_storage_path` | `path` | yes | `/opt/vault/data` | Host storage directory to remove |
-| `vault_config_path` | `path` | yes | `/opt/vault/config` | Host config directory to remove |
-| `vault_container_name` | `str` | yes | `vault` | Quadlet/container name to remove (`podman`) |
-| `vault_container_image` | `str` | yes | see defaults | Container image to remove (`podman`) |
+| `vault_storage_path` | `path` | no | `/opt/vault/data` | Host storage directory to remove |
+| `vault_config_path` | `path` | no | `/opt/vault/config` | Host config directory to remove |
+| `vault_container_name` | `str` | no | `vault` | Quadlet/container name to remove (`podman`) |
+| `vault_container_image` | `str` | no | see defaults | Container image to remove (`podman`) |
 | `vault_podman_network` | `str` | no | `""` | Podman network to remove during cleanup; empty skips network removal |
 | `vault_podman_rootless` | `bool` | no | `true` | Whether Vault was deployed as a rootless Podman Quadlet (must match install-time value) |
 | `vault_podman_user` | `str` | no | `ansible_user` | User account that owns the rootless Podman Quadlet when `vault_podman_rootless` is true |

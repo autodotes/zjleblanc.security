@@ -9,6 +9,13 @@
 # the data volume (root-owned 0600 caused permission denied).
 # Podman vault_cli includes -e VAULT_TOKEN so Ansible environment: reaches the container.
 
+# The argument spec only checks presence; reject empty or non-URL values here.
+- name: Assert OIDC discovery URL is set
+  ansible.builtin.assert:
+    fail_msg: Set vault_jwt_oidc_discovery_url to the AAP OIDC discovery URL (AAP base URL with /o suffix).
+    that:
+      - vault_jwt_oidc_discovery_url is match('^https?://.+')
+
 - name: Load vault init data for root token
   when: vault_token is not defined or (vault_token | default('') | length) == 0
   become: true

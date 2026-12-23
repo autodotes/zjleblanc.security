@@ -1,0 +1,8 @@
+---
+# Used by fetch_svid
+spire_svid_type: jwt
+spire_svid_cli: spire-agent
+spire_svid_timeout: 5s
+# spire_svid_jwt_audience: urn:vault    (required for jwt)
+# spire_svid_jwt_spiffe_id: spiffe://...  (optional; pick one of several matching identities)
+spire_svid_x509_dir: /tmp/spire-svid

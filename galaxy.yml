@@ -5,13 +5,15 @@ name: security
 tags:
   - vault
   - cloudflare
+  - spire
+  - spiffe
   - zerotrust
   - security
 version: 0.0.0-semantic-version
 readme: README.md
 authors:
   - Zach LeBlanc <zjleblanc3@gmail.com>
-description: Zero-trust infrastructure automation (HashiCorp Vault, Cloudflare Tunnel and Access)
+description: Security automation with a focus on zero-trust principles (HashiCorp Vault, Cloudflare Tunnel and Access, SPIFFE/SPIRE)
 license_file: LICENSE
 dependencies:
   containers.podman: ">=1.16.0"

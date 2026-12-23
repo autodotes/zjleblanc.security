@@ -1,0 +1,329 @@
+---
+argument_specs:
+  install_agent:
+    short_description: Install the SPIRE agent from the upstream release and run it as a systemd service
+    options:
+      spire_version:
+        type: str
+        required: false
+        default: "1.16.1"
+        description: SPIRE release version to install
+      spire_install_dir:
+        type: path
+        required: false
+        default: /opt
+        description: Parent directory for the extracted release (spire-<version>/)
+      spire_agent_arch:
+        type: str
+        required: false
+        choices: [amd64, arm64]
+        description: Release architecture (amd64 or arm64); derived from ansible_facts.architecture
+      spire_agent_download_url:
+        type: str
+        required: false
+        description: URL of the SPIRE release tarball; defaults to the GitHub release for spire_version
+      spire_agent_download_checksum:
+        type: str
+        required: false
+        description: get_url checksum for the tarball; defaults to the release's published sha256sum file
+      spire_agent_bin:
+        type: path
+        required: false
+        default: /usr/local/bin/spire-agent
+        description: Symlink path for the spire-agent binary
+      spire_agent_service_name:
+        type: str
+        required: false
+        default: spire-agent
+        description: systemd unit name
+      spire_agent_config_dir:
+        type: path
+        required: false
+        default: /etc/spire
+        description: Directory for agent configuration and bootstrap bundle
+      spire_agent_config_path:
+        type: path
+        required: false
+        default: "{{ spire_agent_config_dir }}/agent.conf"
+        description: Agent configuration file path
+      spire_agent_data_dir:
+        type: path
+        required: false
+        default: /var/lib/spire/agent
+        description: Agent data directory (persisted SVID and disk KeyManager keys)
+      spire_agent_socket_path:
+        type: path
+        required: false
+        default: /run/spire/sockets/agent.sock
+        description: Workload API socket path
+      spire_agent_log_level:
+        type: str
+        required: false
+        default: INFO
+        choices: [DEBUG, INFO, WARN, ERROR]
+        description: Agent log level (DEBUG logs the selectors attested for each workload)
+      spire_agent_trust_domain:
+        type: str
+        required: true
+        description: SPIFFE trust domain (e.g. example.org)
+      spire_agent_server_address:
+        type: str
+        required: true
+        description: SPIRE server hostname or IP
+      spire_agent_server_port:
+        type: int
+        required: false
+        default: 8081
+        description: SPIRE server port
+      spire_agent_join_token:
+        type: str
+        required: false
+        default: ""
+        no_log: true
+        description: >-
+          Single-use join token from `spire-server token generate`. Required until the
+          agent has attested and stored its SVID in spire_agent_data_dir.
+      spire_agent_trust_bundle_src:
+        type: path
+        required: false
+        description: Controller-side path to the SPIRE server bootstrap bundle (PEM)
+      spire_agent_trust_bundle_content:
+        type: str
+        required: false
+        description: Bootstrap bundle PEM content (alternative to spire_agent_trust_bundle_src)
+      spire_agent_trust_bundle_path:
+        type: path
+        required: false
+        default: "{{ spire_agent_config_dir }}/bootstrap.crt"
+        description: Host path the bootstrap bundle is written to
+      spire_agent_trust_bundle_url:
+        type: str
+        required: false
+        default: ""
+        description: HTTPS URL the agent fetches its bootstrap bundle from (instead of a local file)
+      spire_agent_insecure_bootstrap:
+        type: bool
+        required: false
+        default: false
+        description: Skip server verification on first attestation (testing only)
+      spire_agent_unix_attestor_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Enable the unix WorkloadAttestor (uid, gid, user, group selectors)
+      spire_agent_unix_discover_workload_path:
+        type: bool
+        required: false
+        default: false
+        description: Enable unix:path and unix:sha256 selectors
+      spire_agent_docker_attestor_enabled:
+        type: bool
+        required: false
+        default: false
+        description: Enable the docker WorkloadAttestor (image_id, label, env selectors)
+      spire_agent_docker_use_rootless_podman:
+        type: bool
+        required: false
+        default: true
+        description: Configure the docker attestor for rootless Podman (e.g. containerized AAP)
+      spire_agent_plugins_extra:
+        type: str
+        required: false
+        default: ""
+        description: Raw HCL appended inside the plugins block
+      spire_no_log:
+        type: bool
+        required: false
+        default: true
+        description: Suppress sensitive task output
+
+  configure_selinux:
+    short_description: Allow containerized workloads (e.g. AAP execution environments) to reach the host agent socket
+    options:
+      spire_agent_socket_path:
+        type: path
+        required: false
+        default: /run/spire/sockets/agent.sock
+        description: Workload API socket path; its directory is labeled for container access
+      spire_selinux_module_name:
+        type: str
+        required: false
+        default: spire-ee-connect
+        description: Name of the SELinux policy module
+      spire_selinux_module_dir:
+        type: path
+        required: false
+        default: /usr/share/spire/selinux
+        description: Directory the policy module source and build artifacts are written to
+      spire_selinux_socket_fcontext_type:
+        type: str
+        required: false
+        default: container_file_t
+        description: SELinux type applied to the socket directory
+      spire_selinux_client_type:
+        type: str
+        required: false
+        default: container_t
+        description: SELinux domain of the workload connecting to the socket
+      spire_selinux_agent_type:
+        type: str
+        required: false
+        default: unconfined_service_t
+        description: SELinux domain the spire-agent service runs in
+
+  fetch_svid:
+    short_description: Retrieve a JWT or X.509 SVID from the SPIRE Workload API
+    options:
+      spire_svid_type:
+        type: str
+        required: false
+        default: jwt
+        choices: [jwt, x509]
+        description: Type of SVID to fetch
+      spire_agent_socket_path:
+        type: path
+        required: false
+        default: /run/spire/sockets/agent.sock
+        description: Workload API socket path
+      spire_svid_cli:
+        type: str
+        required: false
+        default: spire-agent
+        description: spire-agent binary used to call the Workload API
+      spire_svid_timeout:
+        type: str
+        required: false
+        default: 5s
+        description: Workload API call timeout
+      spire_svid_jwt_audience:
+        type: str
+        required: false
+        description: JWT audience (e.g. urn:vault); required when spire_svid_type is jwt
+      spire_svid_jwt_spiffe_id:
+        type: str
+        required: false
+        description: spiffe:// URI to request when the workload matches several entries
+      spire_svid_x509_dir:
+        type: path
+        required: false
+        default: /tmp/spire-svid
+        description: Directory the X.509 SVID, key, and bundle are written to (mode 0700)
+      spire_no_log:
+        type: bool
+        required: false
+        default: true
+        description: Suppress sensitive task output
+
+  uninstall_agent:
+    short_description: Stop and remove the SPIRE agent service, files, and SELinux configuration
+    options:
+      spire_version:
+        type: str
+        required: false
+        default: "1.16.1"
+        description: Installed SPIRE version (selects the release directory to remove)
+      spire_install_dir:
+        type: path
+        required: false
+        default: /opt
+        description: Parent directory of the extracted release
+      spire_agent_service_name:
+        type: str
+        required: false
+        default: spire-agent
+        description: systemd unit name
+      spire_agent_bin:
+        type: path
+        required: false
+        default: /usr/local/bin/spire-agent
+        description: Symlink path for the spire-agent binary
+      spire_agent_config_dir:
+        type: path
+        required: false
+        default: /etc/spire
+        description: Directory for agent configuration
+      spire_agent_data_dir:
+        type: path
+        required: false
+        default: /var/lib/spire/agent
+        description: Agent data directory
+      spire_agent_socket_path:
+        type: path
+        required: false
+        default: /run/spire/sockets/agent.sock
+        description: Workload API socket path
+      spire_agent_uninstall_purge:
+        type: bool
+        required: false
+        default: true
+        description: Also remove agent data (SVID, keys) and the extracted release
+      spire_selinux_module_name:
+        type: str
+        required: false
+        default: spire-ee-connect
+        description: Name of the SELinux policy module to remove
+      spire_selinux_module_dir:
+        type: path
+        required: false
+        default: /usr/share/spire/selinux
+        description: Directory of the policy module sources
+      spire_selinux_socket_fcontext_type:
+        type: str
+        required: false
+        default: container_file_t
+        description: SELinux type applied to the socket directory
+
+  create_entry:
+    short_description: Create or update SPIRE registration entries (Kubernetes ClusterStaticEntry)
+    options:
+      spire_entry_backend:
+        type: str
+        required: false
+        default: k8s
+        choices: [k8s]
+        description: Where entries are stored; k8s applies spire-controller-manager ClusterStaticEntry resources
+      spire_entries:
+        type: list
+        elements: dict
+        required: true
+        description: Registration entries to create or update
+        options:
+          name:
+            type: str
+            required: true
+            description: Resource name
+          spiffe_id:
+            type: str
+            required: true
+            description: Workload SPIFFE ID
+          parent_id:
+            type: str
+            required: true
+            description: SPIFFE ID of the agent the entry is scoped to
+          selectors:
+            type: list
+            elements: str
+            required: true
+            description: Selectors that must all match (e.g. unix:uid:1000, docker:image_id:<image>)
+          class_name:
+            type: str
+            required: false
+            description: spire-controller-manager className; defaults to spire_k8s_class_name
+          spec_extra:
+            type: dict
+            required: false
+            description: Extra ClusterStaticEntry spec fields in camelCase (e.g. jwtSVIDTTL, dnsNames, hint)
+      spire_k8s_class_name:
+        type: str
+        required: false
+        default: spire-spire
+        description: Default spire-controller-manager className
+      spire_k8s_entry_api_version:
+        type: str
+        required: false
+        default: spire.spiffe.io/v1alpha1
+        description: ClusterStaticEntry API version
+      spire_k8s_kubeconfig:
+        type: path
+        required: false
+        description: Optional kubeconfig path for kubernetes.core modules

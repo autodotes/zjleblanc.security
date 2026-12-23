@@ -1,5 +1,5 @@
 ---
 # create_tunnel / configure_hostnames
-cloudflare_tunnel_name: ""
+# cloudflare_tunnel_name:  (set in inventory or playbook vars; no default)
 cloudflare_tunnel_config_src: cloudflare
-cloudflare_tunnel_hostnames: []
+# cloudflare_tunnel_hostnames:  (set in inventory or playbook vars; no default)

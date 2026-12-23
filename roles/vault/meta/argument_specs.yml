@@ -5,7 +5,8 @@ argument_specs:
     options:
       vault_port:
         type: str
-        required: true
+        required: false
+        default: "8200"
         description: TCP port Vault listens on (also opened in firewalld)
       vault_fqdn:
         type: str
@@ -13,7 +14,8 @@ argument_specs:
         description: Fully qualified domain name for Vault
       vault_tls_enabled:
         type: bool
-        required: true
+        required: false
+        default: true
         description: Whether TLS is enabled for Vault
       vault_tls_cert_dest:
         type: path
@@ -43,15 +45,18 @@ argument_specs:
         description: Fully qualified domain name for Vault
       vault_port:
         type: str
-        required: true
+        required: false
+        default: "8200"
         description: TCP port Vault listens on
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path for Vault file storage
       vault_tls_enabled:
         type: bool
-        required: true
+        required: false
+        default: true
         description: Whether TLS is enabled for Vault
       vault_tls_cert_dest:
         type: path
@@ -69,19 +74,23 @@ argument_specs:
     options:
       vault_port:
         type: str
-        required: true
+        required: false
+        default: "8200"
         description: TCP port Vault listens on
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path for Vault file storage
       vault_config_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/config
         description: Host path for Vault configuration
       vault_tls_enabled:
         type: bool
-        required: true
+        required: false
+        default: true
         description: Whether TLS is enabled for Vault
       vault_tls_cert_dest:
         type: path
@@ -95,27 +104,33 @@ argument_specs:
         description: Destination path for the TLS private key on the host
       vault_container_image:
         type: str
-        required: true
+        required: false
+        default: "registry.connect.redhat.com/hashicorp/vault:latest"
         description: Container image reference for Vault
       vault_container_name:
         type: str
-        required: true
+        required: false
+        default: vault
         description: Podman container / Quadlet unit name
       vault_container_uid:
         type: str
-        required: true
+        required: false
+        default: "100"
         description: UID owning Vault data inside the container
       vault_container_gid:
         type: str
-        required: true
+        required: false
+        default: "100"
         description: GID owning Vault data inside the container
       vault_container_storage_path:
         type: path
-        required: true
+        required: false
+        default: /vault/data
         description: In-container path for Vault file storage
       vault_container_config_path:
         type: path
-        required: true
+        required: false
+        default: /vault/config
         description: In-container path for Vault configuration
       vault_container_tls_dir:
         type: path
@@ -164,11 +179,13 @@ argument_specs:
     options:
       vault_port:
         type: str
-        required: true
+        required: false
+        default: "8200"
         description: TCP port Vault listens on inside the pod
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: >-
           Host path where init_data.json is written (synthetic root token in
           Helm chart dev mode; operator init output otherwise)
@@ -309,7 +326,8 @@ argument_specs:
         description: VAULT_ADDR value for CLI operations
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path where init_data.json is written
       vault_no_log:
         type: bool
@@ -343,7 +361,8 @@ argument_specs:
           vault_storage_path contains root_token.
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path where JWT config artifacts are written
       vault_container_storage_path:
         type: path
@@ -413,7 +432,8 @@ argument_specs:
           play or when init_data.json under vault_storage_path contains root_token.
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path where generated userpass credentials are written
       vault_no_log:
         type: bool
@@ -482,7 +502,8 @@ argument_specs:
           play or when init_data.json under vault_storage_path contains root_token.
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path where init_data.json is stored for token lookup
       vault_no_log:
         type: bool
@@ -523,11 +544,13 @@ argument_specs:
           (install_rpm, install_podman, or install_k8s).
       vault_port:
         type: str
-        required: true
+        required: false
+        default: "8200"
         description: TCP port Vault listens on (closed in firewalld)
       vault_tls_enabled:
         type: bool
-        required: true
+        required: false
+        default: true
         description: Whether TLS was enabled for Vault
       vault_tls_cert_dest:
         type: path
@@ -539,19 +562,23 @@ argument_specs:
         description: Destination path of the TLS private key to remove
       vault_storage_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/data
         description: Host path for Vault file storage to remove
       vault_config_path:
         type: path
-        required: true
+        required: false
+        default: /opt/vault/config
         description: Host path for Vault configuration to remove
       vault_container_name:
         type: str
-        required: true
+        required: false
+        default: vault
         description: Podman container / Quadlet unit name (used for detection and cleanup)
       vault_container_image:
         type: str
-        required: true
+        required: false
+        default: "registry.connect.redhat.com/hashicorp/vault:latest"
         description: Container image reference to remove when Podman install is detected
       vault_podman_network:
         type: str

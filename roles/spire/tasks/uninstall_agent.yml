@@ -1,0 +1,82 @@
+---
+- name: Gather architecture and SELinux facts
+  when: ansible_facts['selinux'] is not defined or ansible_facts['architecture'] is not defined
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - selinux
+
+- name: Uninstall SPIRE agent
+  become: true
+  block:
+    - name: Check for SPIRE agent systemd unit
+      register: _spire_agent_unit_file
+      ansible.builtin.stat:
+        path: /etc/systemd/system/{{ spire_agent_service_name }}.service
+
+    - name: Stop and disable SPIRE agent
+      when: _spire_agent_unit_file.stat.exists
+      ansible.builtin.systemd_service:
+        name: "{{ spire_agent_service_name }}"
+        state: stopped
+        enabled: false
+
+    - name: Remove SPIRE agent systemd unit
+      ansible.builtin.file:
+        state: absent
+        path: /etc/systemd/system/{{ spire_agent_service_name }}.service
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Remove SPIRE agent binary link, config, and socket directory
+      loop:
+        - "{{ spire_agent_bin }}"
+        - "{{ spire_agent_config_dir }}"
+        - "{{ spire_agent_socket_path | dirname }}"
+      ansible.builtin.file:
+        state: absent
+        path: "{{ item }}"
+
+    - name: Remove SPIRE agent data and release files
+      when: spire_agent_uninstall_purge | bool
+      loop:
+        - "{{ spire_agent_data_dir }}"
+        - "{{ spire_install_dir }}/spire-{{ spire_version }}"
+        - "{{ spire_install_dir }}/spire-{{ spire_version }}-linux-{{ spire_agent_arch }}.tar.gz"
+      ansible.builtin.file:
+        state: absent
+        path: "{{ item }}"
+
+- name: Remove SPIRE SELinux configuration
+  when: ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
+  become: true
+  block:
+    - name: List installed SELinux modules
+      register: _spire_semodules
+      changed_when: false
+      ansible.builtin.command:
+        argv:
+          - semodule
+          - -l
+
+    - name: Remove SELinux policy module
+      when: spire_selinux_module_name in (_spire_semodules.stdout_lines | map('split') | map('first') | list)
+      changed_when: true
+      ansible.builtin.command:
+        argv:
+          - semodule
+          - -r
+          - "{{ spire_selinux_module_name }}"
+
+    - name: Remove SELinux file context for the agent socket directory
+      community.general.sefcontext:
+        target: "{{ spire_agent_socket_path | dirname }}(/.*)?"
+        setype: "{{ spire_selinux_socket_fcontext_type }}"
+        state: absent
+
+    - name: Remove SELinux module sources
+      ansible.builtin.file:
+        state: absent
+        path: "{{ spire_selinux_module_dir }}"

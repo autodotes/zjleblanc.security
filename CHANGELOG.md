@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `vault` role `install_k8s` entry point for Helm deploy on Kubernetes/OpenShift (dev mode, optional Route) with kubectl/oc vault CLI support and Helm uninstall cleanup.
 - `cloudflare` role with `create_tunnel`, `install_podman`, `configure_hostnames`, and `configure_access` entry points.
 - `cloudflare` role `uninstall_podman` and `destroy_tunnel` entry points for local connector cleanup and remote API teardown.
+- `spire` role with `install_agent`, `configure_selinux`, `create_entry` (Kubernetes `ClusterStaticEntry`), `fetch_svid` (JWT and X.509), and `uninstall_agent` entry points for SPIRE agent hosts and AAP execution environment workloads.
 - Optional shared Podman networks and rootless Quadlet support (default) for `vault` and `cloudflare`.
 - GitHub Actions publish workflow that computes the version from Conventional Commits, updates this changelog, builds the collection, and publishes it to Ansible Galaxy.
 - pre-commit hooks for whitespace, YAML, secrets, shell, Python syntax, and ansible-lint.
@@ -28,3 +29,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Custom Cloudflare tunnel `originRequest` settings are preserved when configuring hostnames.
 - `vault_k8s_kubectl` is renamed to `vault_k8s_cli` (default `oc`) for remote vault CLI exec.
 - Declare `containers.podman`, `community.general`, and `kubernetes.core` as collection dependencies.
+- Argument specs: options with working defaults are no longer marked required (so `required` only flags values the caller must supply), and spec `default:` values match `defaults/`. `cloudflare_account_id`, `cloudflare_zone`, `cloudflare_tunnel_name`, and `cloudflare_tunnel_hostnames` no longer default to empty placeholders, so missing values fail argument validation instead of a later assert. `configure_jwt_auth` asserts `vault_jwt_oidc_discovery_url` is an http(s) URL.

@@ -1,0 +1,27 @@
+---
+- name: Apply ClusterStaticEntry resources
+  loop: "{{ spire_entries }}"
+  loop_control:
+    label: "{{ item.name }} -> {{ item.spiffe_id }}"
+  register: _spire_entries_applied
+  kubernetes.core.k8s:
+    state: present
+    kubeconfig: "{{ spire_k8s_kubeconfig | default(omit) }}"
+    definition:
+      apiVersion: "{{ spire_k8s_entry_api_version }}"
+      kind: ClusterStaticEntry
+      metadata:
+        name: "{{ item.name }}"
+      spec: >-
+        {{ {'className': item.class_name | default(spire_k8s_class_name),
+            'parentID': item.parent_id,
+            'spiffeID': item.spiffe_id,
+            'selectors': item.selectors}
+           | combine(item.spec_extra | default({})) }}
+
+- name: Report applied entries
+  ansible.builtin.debug:
+    msg: >-
+      {{ _spire_entries_applied.results | map(attribute='item.name')
+         | zip(_spire_entries_applied.results | map(attribute='changed') | map('ternary', 'changed', 'unchanged'))
+         | map('join', ': ') | list }}

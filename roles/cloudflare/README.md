@@ -77,8 +77,8 @@ Defaults live in `defaults/main/` (split by concern). Entry-point requirements a
 | Variable | Default | Description |
 | --- | --- | --- |
 | `cloudflare_api_token` | env `CLOUDFLARE_API_TOKEN` | Cloudflare API token |
-| `cloudflare_account_id` | `""` | Cloudflare account ID (required) |
-| `cloudflare_zone` | `""` | DNS zone domain name, e.g. `example.com` (required for hostnames) |
+| `cloudflare_account_id` | — | Cloudflare account ID (required) |
+| `cloudflare_zone` | — | DNS zone domain name, e.g. `example.com` (required for hostnames) |
 | `cloudflare_api_base` | `https://api.cloudflare.com/client/v4` | Cloudflare API base URL |
 | `cloudflare_no_log` | `true` | Suppress sensitive task output |
 
@@ -86,9 +86,9 @@ Defaults live in `defaults/main/` (split by concern). Entry-point requirements a
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `cloudflare_tunnel_name` | `""` | Human-readable tunnel name (required) |
+| `cloudflare_tunnel_name` | — | Human-readable tunnel name (required) |
 | `cloudflare_tunnel_config_src` | `cloudflare` | Remotely managed tunnel config |
-| `cloudflare_tunnel_hostnames` | `[]` | Public hostname definitions (required for `configure_hostnames`) |
+| `cloudflare_tunnel_hostnames` | — | Public hostname definitions (required for `configure_hostnames`) |
 
 Hostname entry shape:
 

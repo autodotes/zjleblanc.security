@@ -1,0 +1,40 @@
+---
+- name: Create X.509 SVID output directory
+  ansible.builtin.file:
+    state: directory
+    path: "{{ spire_svid_x509_dir }}"
+    mode: "0700"
+
+- name: Fetch X.509 SVID from SPIRE agent
+  register: _spire_x509_raw
+  changed_when: true
+  ansible.builtin.command:
+    argv:
+      - "{{ spire_svid_cli }}"
+      - api
+      - fetch
+      - x509
+      - -socketPath
+      - "{{ spire_agent_socket_path }}"
+      - -timeout
+      - "{{ spire_svid_timeout }}"
+      - -write
+      - "{{ spire_svid_x509_dir }}"
+
+- name: Set X.509 SVID facts
+  vars:
+    _spiffe_id_line: "{{ _spire_x509_raw.stdout_lines | select('match', '^SPIFFE ID:') | first | default('') }}"
+  ansible.builtin.set_fact:
+    cacheable: false
+    spire_svid_spiffe_id: "{{ _spiffe_id_line | regex_replace('^SPIFFE ID:\\s*', '') }}"
+    spire_x509_svid_cert_path: "{{ spire_svid_x509_dir }}/svid.0.pem"
+    spire_x509_svid_key_path: "{{ spire_svid_x509_dir }}/svid.0.key"
+    spire_x509_svid_bundle_path: "{{ spire_svid_x509_dir }}/bundle.0.pem"
+
+- name: Report X.509 SVID
+  ansible.builtin.debug:
+    msg:
+      - "SPIFFE ID: {{ spire_svid_spiffe_id }}"
+      - "Certificate: {{ spire_x509_svid_cert_path }}"
+      - "Key: {{ spire_x509_svid_key_path }}"
+      - "Bundle: {{ spire_x509_svid_bundle_path }}"

@@ -1,0 +1,10 @@
+module {{ spire_selinux_module_name }} 1.0;
+
+require {
+    type {{ spire_selinux_client_type }};
+    type {{ spire_selinux_agent_type }};
+    class unix_stream_socket connectto;
+}
+
+# Allow containerized workloads to connect to the host SPIRE agent Workload API socket
+allow {{ spire_selinux_client_type }} {{ spire_selinux_agent_type }}:unix_stream_socket connectto;

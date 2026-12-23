@@ -1,0 +1,177 @@
+---
+- name: Gather architecture facts
+  when: ansible_facts['architecture'] is not defined
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+
+- name: Set SPIRE agent install facts
+  ansible.builtin.set_fact:
+    _spire_release_dir: "{{ spire_install_dir }}/spire-{{ spire_version }}"
+    _spire_agent_trust_bundle_managed: >-
+      {{ not (spire_agent_insecure_bootstrap | bool)
+         and (spire_agent_trust_bundle_url | length == 0) }}
+    # systemd RuntimeDirectory is relative to /run; only used when the socket lives there
+    _spire_agent_runtime_dir: >-
+      {{ (spire_agent_socket_path | dirname) | regex_replace('^/run/', '')
+         if (spire_agent_socket_path is match('^/run/.+/')) else '' }}
+
+- name: Check for an existing agent SVID
+  become: true
+  register: _spire_agent_svid
+  ansible.builtin.stat:
+    path: "{{ spire_agent_data_dir }}/agent_svid.der"
+
+- name: Assert SPIRE agent inputs
+  ansible.builtin.assert:
+    fail_msg: >-
+      Set spire_agent_trust_domain (bare domain, no spiffe:// prefix),
+      spire_agent_server_address, and a spire_agent_server_port between 1 and 65535. Provide
+      spire_agent_join_token for first-time attestation, and one of
+      spire_agent_trust_bundle_src, spire_agent_trust_bundle_content,
+      spire_agent_trust_bundle_url, or spire_agent_insecure_bootstrap.
+    that:
+      - spire_agent_trust_domain is match('^[a-z0-9._-]+$')
+      - spire_agent_server_address | length > 0
+      - spire_agent_server_port | int >= 1
+      - spire_agent_server_port | int <= 65535
+      - (spire_agent_join_token | length > 0) or _spire_agent_svid.stat.exists
+      - >-
+        not (_spire_agent_trust_bundle_managed | bool)
+        or (spire_agent_trust_bundle_src is defined)
+        or (spire_agent_trust_bundle_content | default('') | length > 0)
+
+- name: Create SPIRE directories
+  loop:
+    - path: "{{ _spire_release_dir }}"
+      mode: "0755"
+    - path: "{{ spire_agent_config_dir }}"
+      mode: "0755"
+    - path: "{{ spire_agent_data_dir }}"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+  become: true
+  ansible.builtin.file:
+    state: directory
+    path: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+
+- name: Download and extract SPIRE release
+  become: true
+  block:
+    - name: Download SPIRE release archive
+      register: _spire_archive
+      ansible.builtin.get_url:
+        url: "{{ spire_agent_download_url }}"
+        dest: "{{ spire_install_dir }}/spire-{{ spire_version }}-linux-{{ spire_agent_arch }}.tar.gz"
+        checksum: "{{ spire_agent_download_checksum }}"
+        mode: "0644"
+
+    - name: Extract SPIRE release archive
+      register: _spire_extract
+      ansible.builtin.unarchive:
+        src: "{{ _spire_archive.dest }}"
+        dest: "{{ _spire_release_dir }}"
+        extra_opts:
+          - --strip-components=1
+        remote_src: true
+        creates: "{{ _spire_release_dir }}/bin/spire-agent"
+
+- name: Link spire-agent binary
+  become: true
+  register: _spire_agent_link
+  ansible.builtin.file:
+    state: link
+    src: "{{ _spire_release_dir }}/bin/spire-agent"
+    dest: "{{ spire_agent_bin }}"
+    force: true
+
+- name: Copy trust bundle from controller
+  when:
+    - _spire_agent_trust_bundle_managed | bool
+    - spire_agent_trust_bundle_src is defined
+  become: true
+  register: _spire_agent_bundle_src
+  ansible.builtin.copy:
+    src: "{{ spire_agent_trust_bundle_src }}"
+    dest: "{{ spire_agent_trust_bundle_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write trust bundle content
+  when:
+    - _spire_agent_trust_bundle_managed | bool
+    - spire_agent_trust_bundle_src is not defined
+  become: true
+  register: _spire_agent_bundle_content
+  ansible.builtin.copy:
+    content: "{{ spire_agent_trust_bundle_content }}"
+    dest: "{{ spire_agent_trust_bundle_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Template SPIRE agent config
+  become: true
+  no_log: "{{ spire_no_log }}"
+  register: _spire_agent_config
+  ansible.builtin.template:
+    src: agent.conf.j2
+    dest: "{{ spire_agent_config_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Create socket directory outside /run
+  when: _spire_agent_runtime_dir | length == 0
+  become: true
+  ansible.builtin.file:
+    state: directory
+    path: "{{ spire_agent_socket_path | dirname }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Template SPIRE agent systemd unit
+  become: true
+  register: _spire_agent_unit
+  ansible.builtin.template:
+    src: spire-agent.service.j2
+    dest: /etc/systemd/system/{{ spire_agent_service_name }}.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and (re)start SPIRE agent
+  vars:
+    _restart: >-
+      {{ _spire_extract is changed
+         or _spire_agent_link is changed
+         or _spire_agent_bundle_src is changed
+         or _spire_agent_bundle_content is changed
+         or _spire_agent_config is changed
+         or _spire_agent_unit is changed }}
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ spire_agent_service_name }}"
+    daemon_reload: "{{ _spire_agent_unit is changed }}"
+    enabled: true
+    state: "{{ (_restart | bool) | ternary('restarted', 'started') }}"
+
+- name: Wait for SPIRE agent to become healthy
+  become: true
+  register: _spire_agent_health
+  until: _spire_agent_health.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false
+  ansible.builtin.command:
+    argv:
+      - "{{ spire_agent_bin }}"
+      - healthcheck
+      - -socketPath
+      - "{{ spire_agent_socket_path }}"

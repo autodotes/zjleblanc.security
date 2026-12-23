@@ -1,0 +1,20 @@
+---
+# Retrieve an SVID from the SPIRE Workload API. Runs as the connecting user (no become):
+# the agent attests the calling process, so uid/container selectors must match this user.
+- name: Check SPIRE agent socket
+  register: _spire_svid_socket
+  ansible.builtin.stat:
+    path: "{{ spire_agent_socket_path }}"
+
+- name: Assert SPIRE agent socket is available
+  ansible.builtin.assert:
+    fail_msg: >-
+      {{ spire_agent_socket_path }} is not a socket on {{ inventory_hostname }}.
+      For AAP execution environments, expose "{{ spire_agent_socket_path | dirname }}:{{ spire_agent_socket_path | dirname }}:ro"
+      under Settings > Job Settings > Paths to expose to isolated jobs.
+    that:
+      - _spire_svid_socket.stat.exists
+      - _spire_svid_socket.stat.issock | default(false)
+
+- name: Fetch SVID of type {{ spire_svid_type }}
+  ansible.builtin.include_tasks: fetch_svid_{{ spire_svid_type }}.yml

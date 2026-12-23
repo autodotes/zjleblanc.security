@@ -1,0 +1,92 @@
+---
+# Lets containerized workloads (container_t, e.g. AAP execution environments) use the
+# host agent socket: label the socket directory and allow connectto on the agent domain.
+- name: Gather SELinux facts
+  when: ansible_facts['selinux'] is not defined
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - selinux
+
+- name: Configure SELinux for containerized SPIRE workloads
+  when: ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
+  become: true
+  block:
+    - name: Install SELinux management tools
+      ansible.builtin.dnf:
+        name:
+          - policycoreutils-python-utils
+          - checkpolicy
+
+    - name: Set SELinux file context for the agent socket directory
+      community.general.sefcontext:
+        target: "{{ spire_agent_socket_path | dirname }}(/.*)?"
+        setype: "{{ spire_selinux_socket_fcontext_type }}"
+        state: present
+
+    - name: Check for the agent socket directory
+      register: _spire_socket_dir
+      ansible.builtin.stat:
+        path: "{{ spire_agent_socket_path | dirname }}"
+
+    - name: Apply SELinux file context to the agent socket directory
+      when: _spire_socket_dir.stat.exists
+      register: _spire_restorecon
+      changed_when: _spire_restorecon.stdout | length > 0
+      ansible.builtin.command:
+        argv:
+          - restorecon
+          - -Rv
+          - "{{ spire_agent_socket_path | dirname }}"
+
+    - name: Create SELinux module directory
+      ansible.builtin.file:
+        state: directory
+        path: "{{ spire_selinux_module_dir }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Template SELinux policy module source
+      register: _spire_selinux_te
+      ansible.builtin.template:
+        src: spire-ee-connect.te.j2
+        dest: "{{ spire_selinux_module_dir }}/{{ spire_selinux_module_name }}.te"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: List installed SELinux modules
+      register: _spire_semodules
+      changed_when: false
+      ansible.builtin.command:
+        argv:
+          - semodule
+          - -l
+
+    - name: Build and install SELinux policy module
+      when: >-
+        _spire_selinux_te is changed
+        or spire_selinux_module_name not in (_spire_semodules.stdout_lines | map('split') | map('first') | list)
+      vars:
+        _base: "{{ spire_selinux_module_dir }}/{{ spire_selinux_module_name }}"
+      block:
+        - name: Compile SELinux policy module
+          changed_when: true
+          ansible.builtin.command:
+            argv: [checkmodule, -M, -m, -o, "{{ _base }}.mod", "{{ _base }}.te"]
+
+        - name: Package SELinux policy module
+          changed_when: true
+          ansible.builtin.command:
+            argv: [semodule_package, -o, "{{ _base }}.pp", -m, "{{ _base }}.mod"]
+
+        - name: Install SELinux policy module
+          changed_when: true
+          ansible.builtin.command:
+            argv: [semodule, -i, "{{ _base }}.pp"]
+
+- name: Report SELinux not enabled
+  when: ansible_facts['selinux']['status'] | default('disabled') != 'enabled'
+  ansible.builtin.debug:
+    msg: SELinux is not enabled on {{ inventory_hostname }}; skipping SPIRE SELinux configuration.

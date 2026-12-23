@@ -1,0 +1,6 @@
+---
+# Shared by install_agent, configure_selinux, fetch_svid, uninstall_agent
+spire_version: "1.16.1"
+spire_agent_socket_path: /run/spire/sockets/agent.sock
+spire_agent_bin: /usr/local/bin/spire-agent
+spire_no_log: true

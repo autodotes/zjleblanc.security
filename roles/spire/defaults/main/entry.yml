@@ -1,0 +1,20 @@
+---
+# Used by create_entry
+# Backend that stores registration entries; k8s applies spire-controller-manager
+# ClusterStaticEntry resources (a spire-server CLI backend can be added later).
+spire_entry_backend: k8s
+
+# Entries to create or update. Each item:
+#   name:       resource name (required)
+#   spiffe_id:  workload SPIFFE ID (required)
+#   parent_id:  agent SPIFFE ID the entry is scoped to (required)
+#   selectors:  list of selectors; all must match (required)
+#   class_name: controller class; defaults to spire_k8s_class_name
+#   spec_extra: extra ClusterStaticEntry spec fields (camelCase, e.g. jwtSVIDTTL, dnsNames, hint)
+# spire_entries: []  (required)
+
+# spire-controller-manager className (Helm chart default: <namespace>-<release>)
+spire_k8s_class_name: spire-spire
+spire_k8s_entry_api_version: spire.spiffe.io/v1alpha1
+# Optional kubeconfig path for kubernetes.core modules
+# spire_k8s_kubeconfig: ~/.kube/config

@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=SPIRE Agent
+Documentation=https://spiffe.io/docs/latest/deploying/spire_agent/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart={{ spire_agent_bin }} run -config {{ spire_agent_config_path }}
+{% if _spire_agent_runtime_dir | length > 0 %}
+# Socket directory lives on tmpfs; recreate it on start and keep it across restarts
+# so bind mounts held by long-running containers (e.g. AAP receptor) stay valid.
+RuntimeDirectory={{ _spire_agent_runtime_dir }}
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+{% endif %}
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
