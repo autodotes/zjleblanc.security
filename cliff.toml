@@ -2,7 +2,8 @@
 # https://git-cliff.org/docs/configuration
 #
 # Used by .github/workflows/publish.yml to compute the next semantic version
-# from Conventional Commits and to generate release notes / CHANGELOG entries.
+# from Conventional Commits and to generate GitHub release notes when
+# CHANGELOG.md has no curated section for the version.
 #
 # Version bumps:
 #   feat!: / BREAKING CHANGE: / "#major" in message -> major

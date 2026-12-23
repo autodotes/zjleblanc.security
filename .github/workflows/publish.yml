@@ -38,9 +38,6 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          # Branch tip (not the triggering SHA) so the CHANGELOG commit can be
-          # pushed even if an earlier queued run already released.
-          ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -68,10 +65,10 @@ jobs:
             echo "version=${next_tag#v}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Update changelog and release notes
+      - name: Prepare release notes
         if: steps.version.outputs.release == 'true'
         run: |
-          ./.github/scripts/update-changelog.sh "$VERSION" "$RUNNER_TEMP/release-notes.md"
+          ./.github/scripts/release-notes.sh "$VERSION" "$RUNNER_TEMP/release-notes.md"
           {
             echo "## ${TAG}"
             echo
@@ -111,17 +108,13 @@ jobs:
       #     PAH_URL: ${{ secrets.MY_PAH_URL }}
       #     PAH_TOKEN: ${{ secrets.MY_PAH_TOKEN }}
 
-      - name: Commit changelog and tag release
+      - name: Tag release
         if: steps.version.outputs.release == 'true' && env.DRY_RUN != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # galaxy.yml keeps its placeholder version in git.
-          git checkout -- galaxy.yml
-          git add CHANGELOG.md
-          git commit -m "chore(release): ${TAG} [skip ci]"
           git tag -a "$TAG" -m "Release ${TAG}"
-          git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "$TAG"
+          git push origin "$TAG"
         env:
           TAG: ${{ steps.version.outputs.tag }}
 
@@ -144,4 +137,4 @@ jobs:
           name: zjleblanc-security-${{ steps.version.outputs.version }}
           path: |
             zjleblanc-security-${{ steps.version.outputs.version }}.tar.gz
-            CHANGELOG.md
+            ${{ runner.temp }}/release-notes.md

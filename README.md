@@ -36,9 +36,11 @@ None packaged in this collection. Example playbooks and inventories that consume
 Pushes to `main` that change collection content (`galaxy.yml`, `meta/`, `roles/`, ...) trigger `.github/workflows/publish.yml`, which:
 
 1. Computes the next version from [Conventional Commits](https://www.conventionalcommits.org/) with [git-cliff](https://git-cliff.org/) (`feat:` → minor, `feat!:` / `BREAKING CHANGE:` → major, `fix:` and others → patch; `chore:`, `ci:`, `test:`, `style:`, `build:` alone do not release)
-2. Promotes a curated `## [Unreleased]` section in `CHANGELOG.md` (or generates one from commits)
-3. Stamps `galaxy.yml`, builds the collection, and publishes it to Ansible Galaxy using the `MY_GALAXY_TOKEN` repository secret
-4. Commits the changelog, tags `vX.Y.Z`, and creates a GitHub release
+2. Builds release notes from the matching `CHANGELOG.md` version section (preferred) or git-cliff — without modifying any source files
+3. Stamps `galaxy.yml` only in the build workspace, publishes the collection to Ansible Galaxy using the `MY_GALAXY_TOKEN` repository secret
+4. Tags `vX.Y.Z` on the current tip and creates a GitHub release
+
+Anticipate the version in the PR that ships the change: run `./.github/scripts/next-version.sh` (pass pending Conventional Commit subjects if needed) and write notes under `## [X.Y.Z] - YYYY-MM-DD`. Publish never commits or pushes branch updates, so a release does not leave local `main` behind.
 
 Run the workflow manually with `dry_run` to preview the version and release notes.
 
