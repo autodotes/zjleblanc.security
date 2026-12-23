@@ -1,0 +1,102 @@
+---
+- name: Resolve vault CLI privilege context
+  ansible.builtin.include_tasks: set_vault_cli_context.yml
+
+- name: Vault status (preflight)
+  # rc 0 = initialized+unsealed, rc 2 = sealed/uninitialized but API up.
+  become: "{{ _vault_cli_become }}"
+  become_user: "{{ _vault_cli_become_user if (_vault_cli_become_user | length > 0) else omit }}"
+  register: vault_status_preflight
+  until: vault_status_preflight.rc in [0, 2]
+  retries: 3
+  delay: 2
+  changed_when: false
+  failed_when: vault_status_preflight.rc not in [0, 2]
+  no_log: "{{ vault_no_log | default(true) }}"
+  environment: "{{ _vault_cli_environment | combine({'VAULT_ADDR': vault_cli_addr}) }}"
+  ansible.builtin.command:
+    argv: "{{ vault_cli.split() + ['status', '-format', 'json'] }}"
+
+- name: Set Vault initialization facts
+  ansible.builtin.set_fact:
+    _vault_initialized: "{{ (vault_status_preflight.stdout | from_json).initialized | bool }}"
+    _vault_sealed: "{{ (vault_status_preflight.stdout | from_json).sealed | bool }}"
+
+- name: Vault init
+  when: not (_vault_initialized | bool)
+  become: "{{ _vault_cli_become }}"
+  become_user: "{{ _vault_cli_become_user if (_vault_cli_become_user | length > 0) else omit }}"
+  register: vault_init_result
+  changed_when: vault_init_result.rc == 0
+  no_log: "{{ vault_no_log | default(true) }}"
+  environment: "{{ _vault_cli_environment | combine({'VAULT_ADDR': vault_cli_addr}) }}"
+  ansible.builtin.command:
+    argv: "{{ vault_cli.split() + ['operator', 'init', '-format', 'json'] }}"
+
+- name: Vault init data from operator init
+  when: not (_vault_initialized | bool)
+  no_log: "{{ vault_no_log | default(true) }}"
+  ansible.builtin.set_fact:
+    vault_init_data: "{{ vault_init_result.stdout | from_json }}"
+
+- name: Save vault data
+  when: not (_vault_initialized | bool)
+  become: true
+  ansible.builtin.copy:
+    content: "{{ vault_init_data | to_nice_json(indent=2) }}\n"
+    dest: "{{ vault_storage_path }}/init_data.json"
+    group: "{{ vault_podman_user if (vault_podman_rootless | bool) else vault_container_gid }}"
+    mode: "0600"
+    owner: "{{ vault_podman_user if (vault_podman_rootless | bool) else vault_container_uid }}"
+
+- name: Load existing vault init data
+  when: _vault_initialized | bool
+  become: true
+  no_log: "{{ vault_no_log | default(true) }}"
+  register: vault_init_data_slurp
+  ansible.builtin.slurp:
+    src: "{{ vault_storage_path }}/init_data.json"
+
+- name: Vault init data from saved file
+  when: _vault_initialized | bool
+  no_log: "{{ vault_no_log | default(true) }}"
+  ansible.builtin.set_fact:
+    vault_init_data: "{{ vault_init_data_slurp.content | b64decode | from_json }}"
+
+- name: Set vault_token from init data
+  when:
+    - vault_init_data is defined
+    - vault_init_data.root_token is defined
+    - vault_token is not defined or (vault_token | length) == 0
+  no_log: "{{ vault_no_log | default(true) }}"
+  ansible.builtin.set_fact:
+    vault_token: "{{ vault_init_data.root_token }}"
+
+- name: Vault unseal
+  when: _vault_sealed | bool
+  loop: "{{ vault_init_data.unseal_keys_b64[:3] }}"
+  loop_control:
+    label: "{{ item }}"
+  become: "{{ _vault_cli_become }}"
+  become_user: "{{ _vault_cli_become_user if (_vault_cli_become_user | length > 0) else omit }}"
+  register: vault_unseal_result
+  changed_when: vault_unseal_result.rc == 0
+  no_log: "{{ vault_no_log | default(true) }}"
+  environment: "{{ _vault_cli_environment | combine({'VAULT_ADDR': vault_cli_addr}) }}"
+  ansible.builtin.command:
+    argv: "{{ vault_cli.split() + ['operator', 'unseal', '-format', 'json', item] }}"
+
+- name: Vault status
+  become: "{{ _vault_cli_become }}"
+  become_user: "{{ _vault_cli_become_user if (_vault_cli_become_user | length > 0) else omit }}"
+  register: vault_status_result
+  changed_when: false
+  failed_when: vault_status_result.rc not in [0, 2]
+  no_log: "{{ vault_no_log | default(true) }}"
+  environment: "{{ _vault_cli_environment | combine({'VAULT_ADDR': vault_cli_addr}) }}"
+  ansible.builtin.command:
+    argv: "{{ vault_cli.split() + ['status', '-format', 'json'] }}"
+
+- name: Vault status report
+  ansible.builtin.debug:
+    msg: "{{ vault_status_result.stdout | from_json }}"

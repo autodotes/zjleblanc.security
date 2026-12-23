@@ -1,0 +1,38 @@
+---
+# yaml-language-server: $schema=none
+namespace: zjleblanc
+name: security
+tags:
+  - vault
+  - cloudflare
+  - zerotrust
+  - security
+version: 0.0.0-semantic-version
+readme: README.md
+authors:
+  - Zach LeBlanc <zjleblanc3@gmail.com>
+description: Zero-trust infrastructure automation (HashiCorp Vault, Cloudflare Tunnel and Access)
+license_file: LICENSE
+dependencies:
+  containers.podman: ">=1.16.0"
+  community.general: ">=9.0.0"
+  kubernetes.core: ">=3.0.0"
+repository: https://github.com/autodotes/zjleblanc.security
+documentation: https://github.com/autodotes/zjleblanc.security/blob/main/README.md
+homepage: https://github.com/autodotes/zjleblanc.security
+issues: https://github.com/autodotes/zjleblanc.security/issues
+build_ignore:
+  - .ansible-lint
+  - .cursor
+  - .github
+  - .gitignore
+  - .pre-commit-config.yaml
+  - .ruff_cache
+  - .venv
+  - .yamllint
+  - ansible.cfg
+  - cliff.toml
+  - collections
+  - docs
+  - pyproject.toml
+  - tests
