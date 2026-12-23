@@ -82,7 +82,9 @@ argument_specs:
         no_log: true
         description: >-
           Single-use join token from `spire-server token generate`. Required until the
-          agent has attested and stored its SVID in spire_agent_data_dir.
+          agent has attested and stored its SVID in agent-data.json under
+          spire_agent_data_dir. Written into agent.conf only for that first
+          attestation, then removed so a restart cannot retry a spent token.
       spire_agent_trust_bundle_src:
         type: path
         required: false

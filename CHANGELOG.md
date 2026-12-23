@@ -4,6 +4,22 @@ All notable changes to this collection will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Detect an attested agent via `agent-data.json` (SPIRE 1.7+) instead of the legacy `agent_svid.der`, so install re-runs without a join token succeed once the SVID is on disk.
+- Strip `join_token` from `agent.conf` after attestation by clearing the resolved token fact before rewriting the config (task vars cannot override `set_fact`), so a later restart cannot retry a spent single-use token.
+
+### Changed
+
+- `install_agent` writes `join_token` into `agent.conf` only while attesting; once `agent-data.json` exists, a still-provided `spire_agent_join_token` is ignored.
+- SPIRE agent input asserts report a per-check failure message.
+
+### Added
+
+- SPIRE agent e2e playbook under `tests/spire/` (local inventory and bundle paths gitignored).
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

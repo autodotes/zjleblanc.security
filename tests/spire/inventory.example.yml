@@ -1,0 +1,22 @@
+---
+# Example inventory for agent_e2e.yml. Copy it to tests/spire/inventory.yml (gitignored) and
+# fill in your own hosts and SPIRE details there. Keep real values out of this file.
+#
+# Export the join token before running:
+#   export SPIRE_JOIN_TOKEN=<token>
+all:
+  children:
+    spire_test:
+      hosts:
+        agent-host:
+          ansible_host: agent-host.example.io
+      vars:
+        spire_agent_trust_domain: example.io
+        spire_agent_server_address: spire.example.io
+        spire_agent_server_port: 8081
+        # Controller path to the SPIRE server bundle (spire-server bundle show > files/spire-bundle.pem)
+        spire_agent_trust_bundle_src: "{{ playbook_dir }}/files/spire-bundle.pem"
+        # Optional: host path the bundle is written to (role default: /etc/spire/bootstrap.crt)
+        # spire_agent_trust_bundle_path: /etc/spire/bootstrap.crt
+        # Optional: docker workload attestor for rootless Podman (e.g. containerized AAP)
+        # spire_agent_docker_attestor_enabled: true

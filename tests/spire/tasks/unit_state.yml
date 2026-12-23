@@ -1,0 +1,19 @@
+---
+# Sets spire_test_unit[<unit_name>] to a dict of systemd properties for unit_name.
+# LoadState is "not-found" once the unit file has been removed.
+- name: Read systemd state for {{ unit_name }}
+  register: _unit_show
+  changed_when: false
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - "{{ unit_name }}.service"
+      - --property=LoadState,ActiveState,UnitFileState,MainPID,ExecMainStartTimestampMonotonic
+
+- name: Record systemd state for {{ unit_name }}
+  vars:
+    _keys: "{{ _unit_show.stdout_lines | map('regex_replace', '=.*$', '') | list }}"
+    _values: "{{ _unit_show.stdout_lines | map('regex_replace', '^[^=]*=', '') | list }}"
+  ansible.builtin.set_fact:
+    spire_test_unit: "{{ spire_test_unit | default({}) | combine({unit_name: dict(_keys | zip(_values))}) }}"

@@ -122,7 +122,7 @@ Downloads and verifies the SPIRE release, links `spire-agent` into `spire_agent_
 
 When the socket lives under `/run`, the unit uses `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`, so the socket directory is recreated at boot and survives agent restarts (bind mounts held by long-running containers stay valid).
 
-The join token is single-use. Once the agent has attested and stored its SVID in `spire_agent_data_dir`, later runs can omit `spire_agent_join_token`.
+The join token is single-use. `install_agent` writes it into `agent.conf` only while attesting, then strips it after `agent-data.json` is present so a later restart cannot retry a spent token. Once the agent has attested, later runs can omit `spire_agent_join_token` (and any still-provided token is ignored).
 
 ```yaml
 - name: Install SPIRE agent

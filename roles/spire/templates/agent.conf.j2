@@ -13,8 +13,8 @@ agent {
 {% else %}
     trust_bundle_path = "{{ spire_agent_trust_bundle_path }}"
 {% endif %}
-{% if spire_agent_join_token | length > 0 %}
-    join_token = "{{ spire_agent_join_token }}"
+{% if _spire_agent_join_token | length > 0 %}
+    join_token = "{{ _spire_agent_join_token }}"
 {% endif %}
 }
 

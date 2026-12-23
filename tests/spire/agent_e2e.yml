@@ -1,0 +1,375 @@
+---
+# Test (and demo) for the spire role's uninstall_agent, install_agent, and configure_selinux
+# entry points. Everything the agent needs comes from your variables. The role templates
+# agent.conf and the systemd unit from them, and copies the bootstrap bundle from the controller.
+#
+#   1. uninstall_agent   -> verify the service, files, and SELinux configuration are gone
+#   2. install_agent     -> verify the rendered config, then that the agent is enabled, healthy, and idempotent
+#   3. configure_selinux -> verify the socket label and policy module, and idempotency
+#
+# Required inputs (inventory or vars file):
+#   spire_agent_trust_domain       SPIFFE trust domain, e.g. example.org
+#   spire_agent_server_address     SPIRE server host
+#   spire_agent_trust_bundle_src   controller path to the server bundle (spire-server bundle show)
+# Required environment variable (controller):
+#   SPIRE_JOIN_TOKEN               single-use token (spire-server token generate -spiffeID <agent alias>)
+# Optional role inputs: spire_agent_server_port, spire_agent_trust_bundle_path,
+# spire_agent_log_level, spire_agent_docker_attestor_enabled, ... (see roles/spire/README.md)
+#
+# The host ends with a freshly installed, configured agent. uninstall_agent purges any existing
+# agent's data, so every run needs a new join token. See tests/spire/README.md.
+
+- name: Test spire role uninstall_agent, install_agent, and configure_selinux
+  hosts: "{{ spire_test_hosts | default('spire_test') }}"
+  gather_facts: true
+  vars:
+    # Role defaults the checks below rely on. Defaults of an included role are not visible to
+    # the play, so they are repeated here (with the same values the role uses).
+    spire_version: "1.16.1"
+    spire_install_dir: /opt
+    spire_agent_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+    spire_agent_bin: /usr/local/bin/spire-agent
+    spire_agent_service_name: spire-agent
+    spire_agent_config_dir: /etc/spire
+    spire_agent_config_path: "{{ spire_agent_config_dir }}/agent.conf"
+    spire_agent_data_dir: /var/lib/spire/agent
+    spire_agent_socket_path: /run/spire/sockets/agent.sock
+    spire_selinux_module_name: spire-ee-connect
+    spire_selinux_module_dir: /usr/share/spire/selinux
+    spire_selinux_socket_fcontext_type: container_file_t
+
+    # Single-use join token, read from the controller environment
+    spire_test_join_token: "{{ lookup('ansible.builtin.env', 'SPIRE_JOIN_TOKEN') }}"
+    # Print the rendered agent.conf (join token redacted) after install
+    spire_test_show_config: true
+    # Re-run install_agent without the join token. The README says this works once the agent
+    # has attested.
+    spire_test_rerun_without_token: true
+    # Connect to the socket from a rootless container (container_t) to check configure_selinux
+    # end to end. Needs podman on the host and access to the image.
+    spire_test_container_check: false
+    spire_test_container_image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+
+    _release_dir: "{{ spire_install_dir }}/spire-{{ spire_version }}"
+    _socket_dir: "{{ spire_agent_socket_path | dirname }}"
+    _bundle_path: "{{ spire_agent_trust_bundle_path | default(spire_agent_config_dir ~ '/bootstrap.crt') }}"
+    _selinux_enabled: "{{ ansible_facts['selinux']['status'] | default('disabled') == 'enabled' }}"
+
+  tasks:
+    # ------------------------------------------------------------------ preflight
+    - name: Assert test inputs
+      ansible.builtin.assert:
+        fail_msg: >-
+          Set spire_agent_trust_domain, spire_agent_server_address, and spire_agent_trust_bundle_src
+          (controller path to the SPIRE server bundle), and export SPIRE_JOIN_TOKEN
+          (spire-server token generate -spiffeID <agent alias>).
+        that:
+          - spire_agent_trust_domain | default('') | length > 0
+          - spire_agent_server_address | default('') | length > 0
+          - spire_agent_trust_bundle_src | default('') | length > 0
+          - spire_test_join_token | default('') | length > 0
+
+    - name: Check the bundle on the controller
+      delegate_to: localhost
+      become: false
+      register: _spire_test_bundle_src
+      ansible.builtin.stat:
+        path: "{{ spire_agent_trust_bundle_src }}"
+
+    - name: Assert the bundle is a PEM certificate
+      vars:
+        _pem: "{{ lookup('ansible.builtin.file', spire_agent_trust_bundle_src) if _spire_test_bundle_src.stat.isreg | default(false) else '' }}"
+      ansible.builtin.assert:
+        fail_msg: "{{ spire_agent_trust_bundle_src }} is missing or is not a PEM certificate"
+        that:
+          - _pem is search('-----BEGIN CERTIFICATE-----')
+
+    # ------------------------------------------------------------- uninstall_agent
+    - name: Run uninstall_agent
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: uninstall_agent
+
+    - name: Record agent state after uninstall
+      ansible.builtin.include_tasks: tasks/unit_state.yml
+      vars:
+        unit_name: "{{ spire_agent_service_name }}"
+
+    - name: Check removed files
+      become: true
+      register: _spire_test_removed_paths
+      loop:
+        - /etc/systemd/system/{{ spire_agent_service_name }}.service
+        - "{{ spire_agent_bin }}"
+        - "{{ spire_agent_config_dir }}"
+        - "{{ _socket_dir }}"
+        - "{{ spire_agent_data_dir }}"
+        - "{{ _release_dir }}"
+        - "{{ spire_install_dir }}/spire-{{ spire_version }}-linux-{{ spire_agent_arch }}.tar.gz"
+        - "{{ spire_selinux_module_dir }}"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+
+    - name: Verify uninstall_agent removed the agent
+      vars:
+        _left: "{{ _spire_test_removed_paths.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+      ansible.builtin.assert:
+        that:
+          - spire_test_unit[spire_agent_service_name].LoadState == 'not-found'
+          - _left | length == 0
+        fail_msg: "Unit state {{ spire_test_unit[spire_agent_service_name].LoadState }}; paths left behind: {{ _left }}"
+        success_msg: Service and files removed
+
+    - name: Verify uninstall_agent removed the SELinux configuration
+      when: _selinux_enabled | bool
+      become: true
+      block:
+        - name: List loaded SELinux modules after uninstall
+          register: _spire_test_semodules
+          changed_when: false
+          ansible.builtin.command:
+            argv: [semodule, -l]
+
+        - name: List local SELinux file contexts after uninstall
+          register: _spire_test_fcontexts
+          changed_when: false
+          ansible.builtin.command:
+            argv: [semanage, fcontext, -l, -C]
+
+        - name: Assert SELinux configuration was removed
+          ansible.builtin.assert:
+            that:
+              - spire_selinux_module_name not in (_spire_test_semodules.stdout_lines | map('split') | map('first') | list)
+              - (_socket_dir ~ '(/.*)?') not in _spire_test_fcontexts.stdout
+            success_msg: SELinux module and file context removed
+
+    # --------------------------------------------------------------- install_agent
+    - name: Run install_agent
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: install_agent
+      vars:
+        spire_agent_join_token: "{{ spire_test_join_token }}"
+
+    - name: Record agent state after install
+      ansible.builtin.include_tasks: tasks/unit_state.yml
+      vars:
+        unit_name: "{{ spire_agent_service_name }}"
+
+    - name: Check installed files
+      become: true
+      register: _spire_test_install_paths
+      loop:
+        - "{{ spire_agent_bin }}"
+        - "{{ spire_agent_config_path }}"
+        - "{{ _bundle_path }}"
+        - "{{ spire_agent_data_dir }}"
+        - "{{ spire_agent_socket_path }}"
+        - /etc/systemd/system/{{ spire_agent_service_name }}.service
+      ansible.builtin.stat:
+        path: "{{ item }}"
+
+    - name: Read agent version
+      register: _spire_test_version
+      changed_when: false
+      ansible.builtin.command:
+        argv: ["{{ spire_agent_bin }}", --version]
+
+    - name: Run agent healthcheck
+      become: true
+      register: _spire_test_health
+      changed_when: false
+      failed_when: false
+      ansible.builtin.command:
+        argv: ["{{ spire_agent_bin }}", healthcheck, -socketPath, "{{ spire_agent_socket_path }}"]
+
+    - name: Verify install_agent
+      vars:
+        _stat: "{{ dict(_spire_test_install_paths.results | map(attribute='item') | zip(_spire_test_install_paths.results | map(attribute='stat'))) }}"
+        _unit: "{{ spire_test_unit[spire_agent_service_name] }}"
+      ansible.builtin.assert:
+        that:
+          - _unit.LoadState == 'loaded'
+          - _unit.ActiveState == 'active'
+          - _unit.UnitFileState == 'enabled'
+          - _stat[spire_agent_bin].islnk | default(false)
+          - _stat[spire_agent_bin].lnk_source | default('') == _release_dir ~ '/bin/spire-agent'
+          - _stat[spire_agent_config_path].mode | default('') == '0600'
+          - _spire_test_install_paths.results[2].stat.exists
+          - _stat[spire_agent_data_dir].mode | default('') == '0700'
+          - _stat[spire_agent_socket_path].issock | default(false)
+          - (_spire_test_version.stdout ~ _spire_test_version.stderr) is search(spire_version | regex_escape)
+          - _spire_test_health.rc == 0
+        success_msg: Agent {{ spire_version }} is installed, enabled, running, and healthy on {{ spire_agent_socket_path }}
+
+    - name: Read the rendered agent.conf
+      become: true
+      register: _spire_test_conf
+      ansible.builtin.slurp:
+        src: "{{ spire_agent_config_path }}"
+
+    - name: Show the rendered agent.conf (join token redacted)
+      when: spire_test_show_config | bool
+      vars:
+        _redacted: >-
+          {{ _spire_test_conf.content | b64decode
+             | regex_replace('join_token = "[^"]*"', 'join_token = "<redacted>"') }}
+      ansible.builtin.debug:
+        msg: "{{ _redacted.splitlines() }}"
+
+    - name: Assert agent.conf matches the inputs
+      vars:
+        _conf: "{{ _spire_test_conf.content | b64decode }}"
+        _expected:
+          - trust_domain = "{{ spire_agent_trust_domain }}"
+          - server_address = "{{ spire_agent_server_address }}"
+          - server_port = "{{ spire_agent_server_port | default(8081) }}"
+          - trust_bundle_path = "{{ _bundle_path }}"
+          - socket_path = "{{ spire_agent_socket_path }}"
+          - data_dir = "{{ spire_agent_data_dir }}"
+        _missing: "{{ _expected | map('string') | reject('in', _conf) | list }}"
+      ansible.builtin.assert:
+        that:
+          - _missing | length == 0
+          # install_agent strips the single-use token value after attestation;
+          # NodeAttestor "join_token" remains
+          - _conf is not search('join_token = ')
+          - _conf is search('NodeAttestor "join_token"')
+          - (_conf is search('WorkloadAttestor "docker"')) == (spire_agent_docker_attestor_enabled | default(false) | bool)
+        fail_msg: "agent.conf is missing: {{ _missing }}"
+        success_msg: agent.conf was rendered from the provided variables (join token stripped)
+
+    - name: Find the agent's SPIFFE ID
+      become: true
+      register: _spire_test_attest
+      changed_when: false
+      failed_when: false
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          journalctl -u {{ spire_agent_service_name | quote }} --no-pager -o cat
+          | grep -o 'spiffe_id="spiffe://[^"]*/spire/agent/[^"]*"' | tail -n1 | cut -d'"' -f2
+        executable: /bin/bash
+
+    - name: Report the agent's SPIFFE ID
+      ansible.builtin.debug:
+        msg: >-
+          Agent attested as {{ _spire_test_attest.stdout | default('', true) or '(not found in journal)' }}.
+          Evict the previous agent on the server: spire-server agent evict -spiffeID <old id>
+
+    - name: Save agent state before the re-run
+      ansible.builtin.set_fact:
+        _spire_test_unit_installed: "{{ spire_test_unit[spire_agent_service_name] }}"
+
+    - name: Re-run install_agent with the same inputs
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: install_agent
+      vars:
+        spire_agent_join_token: "{{ spire_test_join_token }}"
+
+    - name: Record agent state after the re-run
+      ansible.builtin.include_tasks: tasks/unit_state.yml
+      vars:
+        unit_name: "{{ spire_agent_service_name }}"
+
+    - name: Verify the re-run did not restart the agent
+      ansible.builtin.assert:
+        that:
+          - spire_test_unit[spire_agent_service_name].ActiveState == 'active'
+          - spire_test_unit[spire_agent_service_name].MainPID == _spire_test_unit_installed.MainPID
+        success_msg: install_agent is idempotent (agent PID {{ _spire_test_unit_installed.MainPID }} unchanged)
+
+    - name: Re-run install_agent without the join token
+      when: spire_test_rerun_without_token | bool
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: install_agent
+      vars:
+        spire_agent_join_token: ""
+
+    # ----------------------------------------------------------- configure_selinux
+    - name: Run configure_selinux
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: configure_selinux
+
+    - name: Verify configure_selinux
+      when: _selinux_enabled | bool
+      become: true
+      block:
+        - name: List loaded SELinux modules
+          register: _spire_test_semodules
+          changed_when: false
+          ansible.builtin.command:
+            argv: [semodule, -l]
+
+        - name: List local SELinux file contexts
+          register: _spire_test_fcontexts
+          changed_when: false
+          ansible.builtin.command:
+            argv: [semanage, fcontext, -l, -C]
+
+        - name: Read socket directory SELinux label
+          register: _spire_test_socket_label
+          changed_when: false
+          ansible.builtin.command:
+            argv: [stat, -c, "%C", "{{ _socket_dir }}"]
+
+        - name: Read compiled SELinux module timestamp
+          register: _spire_test_pp
+          ansible.builtin.stat:
+            path: "{{ spire_selinux_module_dir }}/{{ spire_selinux_module_name }}.pp"
+
+        - name: Assert SELinux configuration
+          vars:
+            _fcontext_re: "^{{ (_socket_dir ~ '(/.*)?') | regex_escape }} +.*:{{ spire_selinux_socket_fcontext_type }}:"
+          ansible.builtin.assert:
+            that:
+              - spire_selinux_module_name in (_spire_test_semodules.stdout_lines | map('split') | map('first') | list)
+              - _spire_test_fcontexts.stdout is search(_fcontext_re, multiline=true)
+              - _spire_test_socket_label.stdout.split(':')[2] == spire_selinux_socket_fcontext_type
+              - _spire_test_pp.stat.exists
+            success_msg: >-
+              Module {{ spire_selinux_module_name }} loaded and {{ _socket_dir }} labeled
+              {{ spire_selinux_socket_fcontext_type }}
+
+    - name: Re-run configure_selinux
+      when: _selinux_enabled | bool
+      ansible.builtin.include_role:
+        name: zjleblanc.security.spire
+        tasks_from: configure_selinux
+
+    - name: Verify the re-run did not rebuild the SELinux module
+      when: _selinux_enabled | bool
+      block:
+        - name: Read compiled SELinux module timestamp after the re-run
+          become: true
+          register: _spire_test_pp_rerun
+          ansible.builtin.stat:
+            path: "{{ spire_selinux_module_dir }}/{{ spire_selinux_module_name }}.pp"
+
+        - name: Assert the SELinux module was not rebuilt
+          ansible.builtin.assert:
+            that:
+              - _spire_test_pp_rerun.stat.mtime == _spire_test_pp.stat.mtime
+            success_msg: configure_selinux is idempotent
+
+    - name: Reach the agent socket from a rootless container
+      when:
+        - spire_test_container_check | bool
+        - _selinux_enabled | bool
+      changed_when: false
+      ansible.builtin.command:
+        argv:
+          - podman
+          - run
+          - --rm
+          - --pull=missing
+          - --volume={{ _release_dir }}/bin/spire-agent:/usr/local/bin/spire-agent:ro
+          - --volume={{ _socket_dir }}:/run/spire/sockets:ro
+          - "{{ spire_test_container_image }}"
+          - /usr/local/bin/spire-agent
+          - healthcheck
+          - -socketPath
+          - /run/spire/sockets/agent.sock

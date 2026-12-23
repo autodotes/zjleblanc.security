@@ -24,8 +24,8 @@ spire_agent_trust_bundle_path: "{{ spire_agent_config_dir }}/bootstrap.crt"
 spire_agent_trust_bundle_url: ""
 spire_agent_insecure_bootstrap: false
 
-# Node attestation (join_token). The token is single-use and only required until
-# the agent has attested and persisted its SVID under spire_agent_data_dir.
+# Node attestation (join_token). Single-use; written to agent.conf only for first
+# attestation, then stripped once agent-data.json exists so restarts cannot retry it.
 spire_agent_join_token: ""
 
 # Workload attestors

@@ -18,28 +18,49 @@
 
 - name: Check for an existing agent SVID
   become: true
-  register: _spire_agent_svid
+  register: _spire_agent_data
   ansible.builtin.stat:
-    path: "{{ spire_agent_data_dir }}/agent_svid.der"
+    # SPIRE 1.7+ persists the agent SVID in agent-data.json (not agent_svid.der)
+    path: "{{ spire_agent_data_dir }}/agent-data.json"
+
+- name: Resolve join token for agent.conf
+  # Only persist the token while attesting. Once agent-data.json exists, omit it so a
+  # later restart cannot retry a spent single-use token.
+  ansible.builtin.set_fact:
+    _spire_agent_join_token: >-
+      {{ '' if _spire_agent_data.stat.exists | default(false)
+         else (spire_agent_join_token | default('')) }}
 
 - name: Assert SPIRE agent inputs
   ansible.builtin.assert:
-    fail_msg: >-
-      Set spire_agent_trust_domain (bare domain, no spiffe:// prefix),
-      spire_agent_server_address, and a spire_agent_server_port between 1 and 65535. Provide
-      spire_agent_join_token for first-time attestation, and one of
-      spire_agent_trust_bundle_src, spire_agent_trust_bundle_content,
-      spire_agent_trust_bundle_url, or spire_agent_insecure_bootstrap.
     that:
-      - spire_agent_trust_domain is match('^[a-z0-9._-]+$')
-      - spire_agent_server_address | length > 0
-      - spire_agent_server_port | int >= 1
-      - spire_agent_server_port | int <= 65535
-      - (spire_agent_join_token | length > 0) or _spire_agent_svid.stat.exists
-      - >-
-        not (_spire_agent_trust_bundle_managed | bool)
-        or (spire_agent_trust_bundle_src is defined)
-        or (spire_agent_trust_bundle_content | default('') | length > 0)
+      - item.check
+    fail_msg: "{{ item.msg }}"
+    quiet: true
+  loop:
+    - check: "{{ spire_agent_trust_domain is match('^[a-z0-9._-]+$') }}"
+      msg: >-
+        spire_agent_trust_domain must be a bare domain (e.g. example.org), with no
+        spiffe:// prefix (got {{ spire_agent_trust_domain | default('(unset)') | quote }})
+    - check: "{{ spire_agent_server_address | length > 0 }}"
+      msg: Set spire_agent_server_address to the SPIRE server host or address
+    - check: "{{ spire_agent_server_port | int >= 1 and spire_agent_server_port | int <= 65535 }}"
+      msg: >-
+        spire_agent_server_port must be between 1 and 65535
+        (got {{ spire_agent_server_port | default('(unset)') | quote }})
+    - check: "{{ (_spire_agent_join_token | length > 0) or _spire_agent_data.stat.exists }}"
+      msg: >-
+        Provide spire_agent_join_token for first-time attestation (no agent SVID at
+        {{ spire_agent_data_dir }}/agent-data.json)
+    - check: >-
+        {{ not (_spire_agent_trust_bundle_managed | bool)
+           or (spire_agent_trust_bundle_src is defined)
+           or (spire_agent_trust_bundle_content | default('') | length > 0) }}
+      msg: >-
+        Provide one of spire_agent_trust_bundle_src, spire_agent_trust_bundle_content,
+        spire_agent_trust_bundle_url, or spire_agent_insecure_bootstrap
+  loop_control:
+    label: "{{ item.msg }}"
 
 - name: Create SPIRE directories
   loop:
@@ -166,6 +187,66 @@
   become: true
   register: _spire_agent_health
   until: _spire_agent_health.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false
+  ansible.builtin.command:
+    argv:
+      - "{{ spire_agent_bin }}"
+      - healthcheck
+      - -socketPath
+      - "{{ spire_agent_socket_path }}"
+
+- name: Confirm agent SVID persisted before stripping join token
+  when: _spire_agent_join_token | length > 0
+  become: true
+  register: _spire_agent_data_after
+  ansible.builtin.stat:
+    path: "{{ spire_agent_data_dir }}/agent-data.json"
+
+- name: Assert agent SVID was persisted
+  when: _spire_agent_join_token | length > 0
+  ansible.builtin.assert:
+    that:
+      - _spire_agent_data_after.stat.exists | default(false)
+    fail_msg: >-
+      Agent is healthy but {{ spire_agent_data_dir }}/agent-data.json is missing;
+      refusing to strip the join token from agent.conf
+
+- name: Clear join token fact before rewriting agent.conf
+  # set_fact outranks task vars, so clear the fact first; a task-level
+  # _spire_agent_join_token: "" would not override and the rewrite would be a no-op.
+  when: _spire_agent_join_token | length > 0
+  ansible.builtin.set_fact:
+    _spire_agent_strip_join_token: true
+    _spire_agent_join_token: ""
+
+- name: Strip join token from agent.conf after attestation
+  when: _spire_agent_strip_join_token | default(false) | bool
+  become: true
+  no_log: "{{ spire_no_log }}"
+  register: _spire_agent_config_stripped
+  ansible.builtin.template:
+    src: agent.conf.j2
+    dest: "{{ spire_agent_config_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Restart SPIRE agent after stripping join token
+  when: _spire_agent_strip_join_token | default(false) | bool
+  vars:
+    _restart: "{{ (_spire_agent_config_stripped | default({})).changed | default(false) }}"
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ spire_agent_service_name }}"
+    state: "{{ (_restart | bool) | ternary('restarted', 'started') }}"
+
+- name: Wait for SPIRE agent to become healthy after stripping join token
+  when: _spire_agent_strip_join_token | default(false) | bool
+  become: true
+  register: _spire_agent_health_stripped
+  until: _spire_agent_health_stripped.rc == 0
   retries: 12
   delay: 5
   changed_when: false
